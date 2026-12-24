@@ -86,11 +86,56 @@ export const FEATURED_SEQUENCES = [
       demoUrl: 'https://eodoss-1.onrender.com',
       repoUrl: 'https://github.com/txtx1182-cyber/EODOSS',
       note: 'This 3D orbital sequence is an illustrative visualization demonstrating operational context rather than live weather feeds or real-time telemetry.',
+      nextEarthLink: { href: '#liss-iv-sar', label: 'Continue Earth orbit → LISS-IV + SAR' },
+    },
+  },
+  {
+    id: 'liss-iv-sar',
+    indexLabel: '02',
+    code: 'EARTH OBSERVATION · OPTICAL + RADAR',
+    title: 'LISS-IV + SAR',
+    subtitle: 'Shared Earth transition — comparing passive optical and active radar sensing.',
+    status: 'Exploration',
+    sequenceType: 'liss-sar',
+    disclosure: 'Illustrative study region & sensing geometry — no real LISS-IV/SAR rasters bundled yet.',
+    chapters: [
+      {
+        id: 'transit',
+        label: 'Globe',
+        title: 'Orbital handoff across Earth',
+        caption: 'Pulling back from the Bay of Bengal rotates the shared Earth globe westward to an illustrative peninsular study sector (placeholder AOI).',
+      },
+      {
+        id: 'optical',
+        label: 'LISS-IV',
+        title: 'Passive optical observation',
+        caption: 'In daylight, LISS-IV records reflected solar radiance — highlighting land cover and surface color, while dense cloud decks can obscure ground targets.',
+      },
+      {
+        id: 'sar',
+        label: 'SAR',
+        title: 'Active microwave radar pass',
+        caption: 'Rotating toward darkness illustrates how Synthetic Aperture Radar transmits its own pulses to measure backscatter day or night and through many cloud conditions. Visible city lights only indicate night — they are not SAR imagery.',
+      },
+    ],
+    caseStudy: {
+      summary:
+        'A remote-sensing exploration comparing passive optical imagery (LISS-IV) with active Synthetic Aperture Radar (SAR) backscatter to understand how complementary sensing modalities inform surface analysis.',
+      highlights: [
+        'Objective: examine how optical reflectance and radar backscatter complement each other over shared terrain',
+        'Planned workflow: dataset ingestion → spatial co-registration → optical vs. SAR comparison',
+        'No real LISS-IV/SAR GeoTIFF datasets or repository URL are bundled in this workspace yet — comparison plates below are clearly marked illustrative',
+      ],
+      stack: ['Remote Sensing', 'LISS-IV Optical', 'SAR Backscatter', 'Earth Observation'],
+      demoUrl: null,
+      repoUrl: null,
+      showOpticalSarCompare: true,
+      note: 'Optical-vs-SAR compares two sensor modalities rather than temporal before/after change detection. Replace the illustrative study AOI and SVG plates in portfolioData.js / OpticalSarCompare.jsx once real project rasters are available.',
     },
   },
   {
     id: 'martian-expedition-intelligence',
-    indexLabel: '02',
+    indexLabel: '03',
     code: 'PLANETARY SCIENCE · GEOSPATIAL',
     title: 'Martian Expedition Intelligence',
     subtitle: 'Greater Jezero Crater mapping, real MOLA elevation, and traverse planning.',
@@ -136,7 +181,7 @@ export const FEATURED_SEQUENCES = [
   },
   {
     id: 'kepler-exoplanet-classifier',
-    indexLabel: '03',
+    indexLabel: '04',
     code: 'ASTROPHYSICS · APPLIED ML',
     title: 'Kepler Exoplanet Classifier',
     subtitle: 'Transit-signal analysis and ML triage of exoplanet candidates.',
@@ -206,12 +251,13 @@ export const PROJECT_ARCHIVE = [
   {
     id: 'liss-iv-sar',
     title: 'LISS-IV + SAR',
-    domain: 'Remote Sensing',
-    status: 'Exploration',
+    domain: 'Remote Sensing · Featured Above',
+    status: 'Shared Earth',
     summary:
-      'Multi-sensor Earth observation work examining optical LISS-IV imagery paired with synthetic aperture radar (SAR) backscatter for surface analysis.',
+      'Now integrated directly into the shared Earth experience above as Sequence 02 with an interactive optical-versus-radar comparison.',
     tags: ['Remote Sensing', 'Earth Observation'],
     repoUrl: null,
+    sectionHref: '#liss-iv-sar',
   },
   {
     id: 'nhaa',
@@ -301,7 +347,11 @@ export const ASSET_ATTRIBUTIONS = [
     source: 'Project asset from the Martian Expedition Intelligence repository.',
   },
   {
-    asset: 'Earth, Cyclone, Satellite, Mars Globe & Kepler Star',
-    source: 'Procedural WebGL geometry, GLSL shaders, and canvas textures generated client-side as self-contained substitutes (no external runtime texture dependencies).',
+    asset: 'Earth, Mars, Jupiter, Saturn, Rings & Milky Way Maps',
+    source: 'Solar System Scope 2K equirectangular textures (CC BY 4.0, derived from NASA planetary imagery).',
+  },
+  {
+    asset: 'Observation Satellite, Cyclone Overlay & Kepler Star',
+    source: 'Self-contained procedural WebGL geometry, GLSL shaders, and canvas textures (cyclonic storm is strictly illustrative).',
   },
 ];

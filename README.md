@@ -92,4 +92,5 @@ This repository includes a ready-to-use `render.yaml` Blueprint and `public/_red
 
 - **Jezero Crater 3D Elevation Mesh:** NASA MGS MOLA 128ppd MEGDR (`MEGT44N000HB.IMG`, PDS3 `MGS-M-MOLA-5-MEGDR-L3-V1.0`), bundled locally at `public/data/molaJezero128ppd.json`.
 - **Jezero Delta Orbital Plate:** Project asset from the Martian Expedition Intelligence project (`public/images/martian-delta.jpg`).
-- **Earth, Cyclone, Satellite, Mars Globe & Kepler Star:** Self-contained procedural WebGL geometry, GLSL shaders, and canvas textures generated client-side.
+- **Earth, Mars, Jupiter, Saturn, Rings & Milky Way Maps:** [Solar System Scope Textures](https://www.solarsystemscope.com/textures/) (2K equirectangular, **CC BY 4.0**, derived from NASA planetary imagery), bundled locally under `public/textures/`.
+- **Observation Satellite, Cyclone Overlay & Kepler Star:** Self-contained procedural WebGL geometry, GLSL shaders, and canvas textures generated client-side (cyclonic storm is strictly illustrative).

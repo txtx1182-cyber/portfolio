@@ -327,20 +327,17 @@ button {
 
 .hero-backdrop-inner {
   position: absolute;
-  top: 0;
-  right: -12%;
-  width: min(980px, 95vw);
+  inset: 0;
+  width: 100%;
   height: 100%;
   min-width: 0;
 }
 
 @media (max-width: 899px) {
   .hero-backdrop-inner {
-    top: calc(var(--nav-h) - 8px);
-    right: 50%;
-    transform: translateX(50%);
-    width: min(440px, 110vw);
-    height: 46%;
+    inset: 0;
+    width: 100%;
+    height: 100%;
   }
 }
 
@@ -351,15 +348,14 @@ button {
   z-index: 1;
   pointer-events: none;
   background:
-    radial-gradient(ellipse 68% 72% at 72% 48%, rgba(5, 7, 10, 0) 0%, rgba(5, 7, 10, 0.48) 62%, #05070a 100%),
-    linear-gradient(to right, #05070a 0%, rgba(5, 7, 10, 0.88) 32%, rgba(5, 7, 10, 0.14) 68%, rgba(5, 7, 10, 0.5) 100%),
-    linear-gradient(to top, #05070a 0%, rgba(5, 7, 10, 0.42) 20%, rgba(5, 7, 10, 0) 48%);
+    linear-gradient(to right, rgba(4, 6, 11, 0.62) 0%, rgba(4, 6, 11, 0.34) 38%, rgba(4, 6, 11, 0.04) 72%, rgba(4, 6, 11, 0.22) 100%),
+    linear-gradient(to top, #05070a 0%, rgba(4, 6, 11, 0.28) 18%, rgba(4, 6, 11, 0) 42%);
 }
 
 @media (max-width: 899px) {
   .hero-vignette {
     background:
-      linear-gradient(to bottom, rgba(5, 7, 10, 0) 0%, rgba(5, 7, 10, 0) 32%, rgba(5, 7, 10, 0.72) 52%, #05070a 76%);
+      linear-gradient(to bottom, rgba(4, 6, 11, 0) 0%, rgba(4, 6, 11, 0) 36%, rgba(4, 6, 11, 0.62) 60%, #05070a 88%);
   }
 }
 
@@ -478,6 +474,57 @@ button {
   letter-spacing: 0.18em;
   text-transform: uppercase;
   color: var(--text-muted);
+}
+
+.hero-planet-switcher {
+  position: absolute;
+  bottom: 22px;
+  right: 24px;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+@media (min-width: 768px) {
+  .hero-planet-switcher {
+    right: 48px;
+    bottom: 28px;
+    gap: 18px;
+  }
+}
+
+.planet-tab {
+  position: relative;
+  padding: 4px 0;
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  transition: color 0.2s var(--ease);
+}
+
+.planet-tab::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1px;
+  background: var(--cyan);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 0.22s var(--ease);
+}
+
+.planet-tab:hover,
+.planet-tab.is-active {
+  color: var(--text);
+}
+
+.planet-tab.is-active::after {
+  transform: scaleX(1);
 }
 
 @media (min-width: 900px) {
@@ -599,8 +646,8 @@ button {
   pointer-events: none;
   z-index: 2;
   background:
-    linear-gradient(to bottom, #05070a 0%, rgba(5, 7, 10, 0) 16%, rgba(5, 7, 10, 0) 76%, #05070a 100%),
-    linear-gradient(to right, rgba(5, 7, 10, 0.72) 0%, rgba(5, 7, 10, 0.16) 44%, rgba(5, 7, 10, 0) 74%);
+    linear-gradient(to bottom, #04060b 0%, rgba(4, 6, 11, 0) 12%, rgba(4, 6, 11, 0) 80%, #04060b 100%),
+    linear-gradient(to right, rgba(4, 6, 11, 0.52) 0%, rgba(4, 6, 11, 0.12) 40%, rgba(4, 6, 11, 0) 70%);
 }
 
 @media (max-width: 767px) {
@@ -970,6 +1017,155 @@ button {
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--text-muted);
+}
+
+/* ==========================================================================
+   Optical (LISS-IV) vs. SAR Interactive Comparison (Minimal Unboxed)
+   ========================================================================== */
+.sensor-compare {
+  padding-top: 28px;
+  border-top: 1px solid var(--line-faint);
+}
+
+.compare-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px 28px;
+  margin-bottom: 20px;
+}
+
+.compare-modes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px;
+}
+
+.compare-disclosure {
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--amber);
+}
+
+.compare-split-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 24px;
+}
+
+@media (min-width: 780px) {
+  .compare-split-grid {
+    grid-template-columns: 1fr 1fr;
+    gap: 28px;
+  }
+}
+
+.compare-plate {
+  margin: 0;
+}
+
+.compare-plate figcaption {
+  margin-top: 10px;
+  font-size: 0.88rem;
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+
+.compare-frame {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  background: #080b10;
+}
+
+.compare-frame.is-wide {
+  aspect-ratio: 16 / 9;
+  max-height: 460px;
+}
+
+.compare-layer-base,
+.compare-layer-top {
+  position: absolute;
+  inset: 0;
+}
+
+.compare-divider {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--cyan);
+  pointer-events: none;
+  z-index: 3;
+}
+
+.compare-divider::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  background: var(--cyan);
+}
+
+.compare-slider {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: ew-resize;
+  z-index: 4;
+  margin: 0;
+}
+
+.compare-slider:focus-visible + .compare-tag,
+.compare-frame:has(.compare-slider:focus-visible) {
+  outline: 2px solid var(--cyan);
+  outline-offset: 3px;
+}
+
+.compare-tag {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  padding: 4px 8px;
+  background: rgba(4, 6, 11, 0.78);
+  font-family: var(--font-mono);
+  font-size: 0.63rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--cyan);
+  pointer-events: none;
+}
+
+.compare-tag.is-amber {
+  color: var(--amber);
+}
+
+.compare-tag-right {
+  left: auto;
+  right: 12px;
+}
+
+.compare-swipe-note {
+  margin: 12px 0 0;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+
+.compare-swipe-note strong {
+  color: var(--text-secondary);
+  font-weight: 500;
 }
 
 /* ==========================================================================

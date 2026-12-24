@@ -1,18 +1,27 @@
-import { Suspense, lazy } from 'react';
+import { Suspense, lazy, useState } from 'react';
 import { ArrowDownRight, ArrowUpRight } from 'lucide-react';
 import { PROFILE } from '../data/portfolioData';
 import MarsFallback from './mars/MarsFallback';
 
 const MarsScene = lazy(() => import('./mars/MarsScene'));
 
+const OBSERVATORY_WORLDS = [
+  { id: 'mars', label: 'Mars' },
+  { id: 'earth', label: 'Earth' },
+  { id: 'jupiter', label: 'Jupiter' },
+  { id: 'saturn', label: 'Saturn' },
+];
+
 export default function Hero() {
+  const [activePlanet, setActivePlanet] = useState('mars');
+
   return (
     <section id="top" className="hero" aria-label="Introduction">
-      {/* Full-bleed 3D Mars backdrop melting naturally into the dark canvas */}
+      {/* Full-bleed deep-space Milky Way & planetary backdrop */}
       <div className="hero-backdrop">
         <div className="hero-backdrop-inner">
-          <Suspense fallback={<MarsFallback label="Loading interactive Mars globe" />}>
-            <MarsScene />
+          <Suspense fallback={<MarsFallback label="Loading interactive 3D planet" />}>
+            <MarsScene activePlanet={activePlanet} />
           </Suspense>
         </div>
       </div>
@@ -47,6 +56,21 @@ export default function Hero() {
             </a>
           </div>
         </div>
+      </div>
+
+      <div className="hero-planet-switcher" role="tablist" aria-label="Inspect planetary world">
+        {OBSERVATORY_WORLDS.map((w) => (
+          <button
+            key={w.id}
+            type="button"
+            role="tab"
+            aria-selected={activePlanet === w.id}
+            className={`planet-tab${activePlanet === w.id ? ' is-active' : ''}`}
+            onClick={() => setActivePlanet(w.id)}
+          >
+            {w.label}
+          </button>
+        ))}
       </div>
 
       <span className="hero-scroll-cue" aria-hidden="true">

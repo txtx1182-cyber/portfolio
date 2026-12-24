@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useFrame, useThree } from '@react-three/fiber';
+import { useFrame, useLoader, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
-import { getMarsTextures } from '../mars/marsTextures';
 import { JEZERO_TRAVERSE_TARGETS } from '../../data/portfolioData';
 import {
   buildMolaTerrainGeometry,
@@ -10,6 +9,7 @@ import {
 } from './molaTerrain';
 import CinematicPostFX from './CinematicPostFX';
 import ExploreControls, { smoothRange } from './CinematicCameraRig';
+import DeepSpaceEnvironment from '../space/DeepSpaceEnvironment';
 
 const MARS_RADIUS = 1.62;
 const SUN_DIR = new THREE.Vector3(4.5, 2.2, 3.0).normalize();
@@ -119,10 +119,12 @@ export default function MartianSequence({ progressRef, isCompact = false, explor
 
   const [molaBundle, setMolaBundle] = useState(null);
 
-  const marsTex = useMemo(
-    () => getMarsTextures(isCompact ? 768 : 1536, isCompact ? 384 : 768),
-    [isCompact]
-  );
+  const marsMap = useLoader(THREE.TextureLoader, '/textures/2k_mars.jpg');
+  useMemo(() => {
+    marsMap.colorSpace = THREE.SRGBColorSpace;
+    marsMap.wrapS = THREE.RepeatWrapping;
+    marsMap.anisotropy = 4;
+  }, [marsMap]);
 
   const atmoMat = useMemo(
     () =>
@@ -285,21 +287,21 @@ export default function MartianSequence({ progressRef, isCompact = false, explor
 
   return (
     <>
-      <color attach="background" args={['#05070a']} />
-      <ambientLight intensity={0.14} color="#8fb4cc" />
-      <directionalLight position={SUN_DIR.clone().multiplyScalar(6).toArray()} intensity={3.25} color="#fff1e2" />
+      <color attach="background" args={['#04060b']} />
+      <ambientLight intensity={0.08} color="#9db8d8" />
+      <directionalLight position={SUN_DIR.clone().multiplyScalar(6).toArray()} intensity={2.7} color="#fff2e2" />
 
-      {/* Mars Globe with atmospheric limb scatter */}
+      <DeepSpaceEnvironment isCompact={isCompact} intensity={1.02} />
+
+      {/* Real 2K Mars Globe with atmospheric limb scatter */}
       <group ref={globeGroupRef} rotation={[0.1, -1.85, 0.44]}>
         <mesh>
           <sphereGeometry args={[MARS_RADIUS, isCompact ? 48 : 72, isCompact ? 48 : 72]} />
           <meshStandardMaterial
             ref={globeMatRef}
-            map={marsTex.albedoMap}
-            bumpMap={marsTex.bumpMap}
-            bumpScale={0.032}
-            roughnessMap={marsTex.roughnessMap}
-            roughness={0.94}
+            map={marsMap}
+            roughness={0.96}
+            metalness={0.0}
             transparent
             opacity={1}
           />

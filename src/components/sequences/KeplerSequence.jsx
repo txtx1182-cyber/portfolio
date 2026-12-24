@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { ORBIT_R, STAR_RADIUS, computeTransitFromProgress } from './transitMath';
 import CinematicPostFX from './CinematicPostFX';
 import ExploreControls, { smoothRange } from './CinematicCameraRig';
+import DeepSpaceEnvironment from '../space/DeepSpaceEnvironment';
 
 const starVert = `
   varying vec3 vNormalWorld;
@@ -139,22 +140,6 @@ export default function KeplerSequence({ progressRef, isCompact = false, explore
     return new THREE.LineLoop(geo, mat);
   }, []);
 
-  const starsGeo = useMemo(() => {
-    const count = isCompact ? 150 : 280;
-    const arr = new Float32Array(count * 3);
-    for (let i = 0; i < count; i += 1) {
-      const r = 16 + ((i * 61) % 100) * 0.14;
-      const t = ((i * 137.5) % 360) * (Math.PI / 180);
-      const p = Math.acos(1 - 2 * (((i * 19 + 5) % count) / count));
-      arr[i * 3] = r * Math.sin(p) * Math.cos(t);
-      arr[i * 3 + 1] = r * Math.cos(p);
-      arr[i * 3 + 2] = r * Math.sin(p) * Math.sin(t);
-    }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(arr, 3));
-    return g;
-  }, [isCompact]);
-
   useEffect(() => {
     return () => {
       starMat.dispose();
@@ -162,9 +147,8 @@ export default function KeplerSequence({ progressRef, isCompact = false, explore
       outerCoronaMat.dispose();
       orbitLine.geometry.dispose();
       orbitLine.material.dispose();
-      starsGeo.dispose();
     };
-  }, [starMat, innerCoronaMat, outerCoronaMat, orbitLine, starsGeo]);
+  }, [starMat, innerCoronaMat, outerCoronaMat, orbitLine]);
 
   const tmpPos = useMemo(() => new THREE.Vector3(), []);
 
@@ -197,11 +181,9 @@ export default function KeplerSequence({ progressRef, isCompact = false, explore
 
   return (
     <>
-      <color attach="background" args={['#05070a']} />
+      <color attach="background" args={['#04060b']} />
 
-      <points geometry={starsGeo}>
-        <pointsMaterial color="#d8e9fa" size={0.045} sizeAttenuation transparent opacity={0.4} depthWrite={false} />
-      </points>
+      <DeepSpaceEnvironment isCompact={isCompact} intensity={0.96} />
 
       {/* Luminous host star + dual soft volumetric-looking corona halos */}
       <mesh material={starMat}>
@@ -229,7 +211,7 @@ export default function KeplerSequence({ progressRef, isCompact = false, explore
       </group>
 
       <ExploreControls active={exploreMode} target={[0, 0, 0]} />
-      <CinematicPostFX enabled={!isCompact} bloomStrength={0.34} bloomRadius={0.55} bloomThreshold={0.72} />
+      <CinematicPostFX enabled={!isCompact} bloomStrength={0.22} bloomRadius={0.48} bloomThreshold={0.78} />
     </>
   );
 }

@@ -1,196 +1,107 @@
 import { useEffect, useMemo, useRef } from 'react';
-import { useFrame, useThree } from '@react-three/fiber';
+import { useFrame, useLoader, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
-import {
-  CYCLONE_CENTER,
-  getEarthTextures,
-  getSolarPanelTexture,
-} from './earthTextures';
+import { getSolarPanelTexture } from './earthTextures';
 import CinematicPostFX from './CinematicPostFX';
 import ExploreControls, { smoothRange } from './CinematicCameraRig';
+import DeepSpaceEnvironment from '../space/DeepSpaceEnvironment';
+import {
+  SHARED_EARTH_RADIUS,
+  SHARED_SUN_DIR,
+  SharedObservationSatellite,
+  createNorthUpOrientation,
+  sharedAtmoFrag,
+  sharedAtmoVert,
+  sharedEarthFrag,
+  sharedEarthVert,
+  sharedHaloFrag,
+  uvLatLonToSphere,
+} from '../space/earthShared';
 
-const EARTH_RADIUS = 1.92;
-const SUN_DIR = new THREE.Vector3(5.6, 2.2, 3.4).normalize();
+// Illustrative Bay of Bengal cyclone target on the real 2K Earth equirectangular map
+const CYCLONE_COORDS = { lat: 15.5, lon: 88.5 };
+const EARTH_ORIENT_Q = createNorthUpOrientation(CYCLONE_COORDS.lat, CYCLONE_COORDS.lon, 0.22, 0.14);
 
-function uvLatLonToSphere(latDeg, lonDeg, radius) {
-  const lat = (latDeg * Math.PI) / 180;
-  const lon = (lonDeg * Math.PI) / 180;
-  const u = (lon + Math.PI) / (Math.PI * 2);
-  const phi = u * Math.PI * 2;
-  const theta = Math.PI / 2 - lat;
-  return new THREE.Vector3(
-    -radius * Math.cos(phi) * Math.sin(theta),
-    radius * Math.cos(theta),
-    radius * Math.sin(phi) * Math.sin(theta)
-  );
+// Soft illustrative turbulent cyclone vortex texture (localized decal over Bay of Bengal)
+function createCycloneDecalTexture(size = 512) {
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  const img = ctx.createImageData(size, size);
+  const data = img.data;
+
+  const hash = (x, y) => {
+    const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
+    return n - Math.floor(n);
+  };
+  const noise = (x, y) => {
+    const ix = Math.floor(x);
+    const iy = Math.floor(y);
+    const fx = x - ix;
+    const fy = y - iy;
+    const ux = fx * fx * (3 - 2 * fx);
+    const uy = fy * fy * (3 - 2 * fy);
+    const a = hash(ix, iy);
+    const b = hash(ix + 1, iy);
+    const c = hash(ix, iy + 1);
+    const d = hash(ix + 1, iy + 1);
+    return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
+  };
+  const fbm = (x, y) => {
+    let v = 0;
+    let a = 0.5;
+    let f = 1;
+    for (let i = 0; i < 5; i += 1) {
+      v += a * noise(x * f, y * f);
+      f *= 2.08;
+      a *= 0.5;
+    }
+    return v;
+  };
+
+  for (let py = 0; py < size; py += 1) {
+    for (let px = 0; px < size; px += 1) {
+      const dx = (px / size - 0.5) * 2;
+      const dy = (py / size - 0.5) * 2;
+      const r = Math.sqrt(dx * dx + dy * dy);
+      if (r >= 1.0) continue;
+      const theta = Math.atan2(dy, dx);
+      const swirl = theta + 4.8 * Math.log(r + 0.14);
+      const sx = Math.cos(swirl) * (1.2 + r * 3.5);
+      const sy = Math.sin(swirl) * (1.2 + r * 3.5);
+      const t1 = fbm(sx * 1.4 + 2.3, sy * 1.4 - 1.1);
+      const t2 = fbm(sx * 3.8, sy * 3.8 + 4.2);
+
+      const arm = 0.5 + 0.5 * Math.sin(swirl * 2.0 + t1 * 3.6);
+      const arm2 = 0.5 + 0.5 * Math.sin(swirl * 3.0 - t2 * 2.4 + 1.1);
+      const bands = Math.pow(arm, 1.4) * 0.68 + Math.pow(arm2, 1.7) * 0.42;
+
+      const eye = Math.max(0, Math.min(1, (r + (t1 - 0.5) * 0.06 - 0.07) / 0.11));
+      const eyewall = Math.exp(-Math.pow((r - 0.16) / 0.15, 2)) * (0.8 + t2 * 0.35);
+      const outer = Math.pow(Math.max(0, 1 - r), 1.45) * (bands * 0.85 + t1 * 0.25);
+      const alpha = Math.max(0, Math.min(0.92, (eyewall + outer) * eye));
+
+      const idx = (py * size + px) * 4;
+      const lum = Math.round(212 + alpha * 40);
+      data[idx] = lum;
+      data[idx + 1] = Math.min(255, lum + 3);
+      data[idx + 2] = Math.min(255, lum + 7);
+      data[idx + 3] = Math.round(alpha * 225);
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
 }
-
-// Custom GLSL atmospheric limb shader with warm amber terminator transition
-const atmoVert = `
-  varying vec3 vNormalWorld;
-  varying vec3 vViewDir;
-  void main() {
-    vec4 wp = modelMatrix * vec4(position, 1.0);
-    vNormalWorld = normalize(mat3(modelMatrix) * normal);
-    vViewDir = normalize(cameraPosition - wp.xyz);
-    gl_Position = projectionMatrix * viewMatrix * wp;
-  }
-`;
-
-const atmoFrag = `
-  uniform vec3 uSunDir;
-  varying vec3 vNormalWorld;
-  varying vec3 vViewDir;
-  void main() {
-    float ndv = clamp(dot(vNormalWorld, vViewDir), 0.0, 1.0);
-    float fresnel = pow(1.0 - ndv, 3.1);
-    float ndl = dot(vNormalWorld, normalize(uSunDir));
-    float day = smoothstep(-0.28, 0.72, ndl);
-    float dusk = exp(-pow((ndl + 0.04) / 0.24, 2.0));
-    vec3 rayleigh = vec3(0.28, 0.64, 1.0);
-    vec3 sunset = vec3(0.92, 0.56, 0.34);
-    vec3 col = mix(rayleigh, sunset, dusk * 0.42);
-    float alpha = fresnel * (0.08 + 0.68 * day + 0.16 * dusk);
-    gl_FragColor = vec4(col, alpha);
-  }
-`;
-
-const haloFrag = `
-  uniform vec3 uSunDir;
-  varying vec3 vNormalWorld;
-  varying vec3 vViewDir;
-  void main() {
-    float ndv = clamp(dot(-vNormalWorld, vViewDir), 0.0, 1.0);
-    float glow = pow(ndv, 5.8);
-    float sun = smoothstep(-0.25, 0.85, dot(vNormalWorld, normalize(uSunDir)));
-    gl_FragColor = vec4(vec3(0.32, 0.68, 0.98), glow * (0.06 + 0.26 * sun));
-  }
-`;
-
-// Night-side city lights additive overlay strictly masked off the sunlit hemisphere
-const cityVert = `
-  varying vec2 vUv;
-  varying vec3 vNormalWorld;
-  void main() {
-    vUv = uv;
-    vNormalWorld = normalize(mat3(modelMatrix) * normal);
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-  }
-`;
-
-const cityFrag = `
-  uniform sampler2D uCityMap;
-  uniform vec3 uSunDir;
-  varying vec2 vUv;
-  varying vec3 vNormalWorld;
-  void main() {
-    float ndl = dot(vNormalWorld, normalize(uSunDir));
-    float nightMask = smoothstep(0.12, -0.24, ndl);
-    vec3 lights = texture2D(uCityMap, vUv).rgb * nightMask * 1.15;
-    gl_FragColor = vec4(lights, 1.0);
-  }
-`;
-
-/**
- * Detailed Earth-observation spacecraft (gold MLI thermal foil bus,
- * radiator plates, star-tracker baffles, truss yokes, twin silicon solar wings,
- * parabolic high-gain dish, nadir sapphire optical telescope, status strobe).
- */
-function ObservationSatellite({ satRef, solarTex }) {
-  return (
-    <group ref={satRef} scale={0.148}>
-      {/* Core octagonal bus wrapped in warm gold MLI thermal foil */}
-      <mesh>
-        <cylinderGeometry args={[0.37, 0.41, 0.96, 8]} />
-        <meshStandardMaterial color="#c0964c" metalness={0.86} roughness={0.28} />
-      </mesh>
-
-      {/* Dark machined avionics collar & thermal radiator fins */}
-      <mesh position={[0, 0.52, 0]}>
-        <cylinderGeometry args={[0.31, 0.36, 0.16, 8]} />
-        <meshStandardMaterial color="#27303d" metalness={0.78} roughness={0.38} />
-      </mesh>
-      <mesh position={[0, 0.04, 0.42]}>
-        <boxGeometry args={[0.42, 0.52, 0.05]} />
-        <meshStandardMaterial color="#d8e1eb" metalness={0.42} roughness={0.32} />
-      </mesh>
-      <mesh position={[0, 0.04, -0.42]}>
-        <boxGeometry args={[0.38, 0.44, 0.05]} />
-        <meshStandardMaterial color="#d8e1eb" metalness={0.42} roughness={0.32} />
-      </mesh>
-
-      {/* Dual star-tracker optical baffles */}
-      <mesh position={[-0.24, 0.64, -0.14]} rotation={[-0.45, 0, 0.3]}>
-        <cylinderGeometry args={[0.055, 0.042, 0.18, 12]} />
-        <meshStandardMaterial color="#1a222d" metalness={0.7} roughness={0.45} />
-      </mesh>
-
-      {/* Nadir optical payload housing + recessed coated sapphire lens */}
-      <mesh position={[0, -0.56, 0]}>
-        <cylinderGeometry args={[0.25, 0.28, 0.3, 18]} />
-        <meshStandardMaterial color="#1b232e" metalness={0.74} roughness={0.34} />
-      </mesh>
-      <mesh position={[0, -0.72, 0]} rotation={[Math.PI / 2, 0, 0]}>
-        <circleGeometry args={[0.175, 22]} />
-        <meshStandardMaterial
-          color="#0a2e4a"
-          metalness={0.95}
-          roughness={0.06}
-          emissive="#1e628f"
-          emissiveIntensity={0.65}
-        />
-      </mesh>
-
-      {/* High-gain X-band parabolic antenna dish */}
-      <group position={[0.2, 0.68, 0.12]} rotation={[0.48, 0.22, -0.35]}>
-        <mesh>
-          <cylinderGeometry args={[0.28, 0.055, 0.1, 20]} />
-          <meshStandardMaterial color="#dce4ee" metalness={0.4} roughness={0.42} />
-        </mesh>
-        <mesh position={[0, 0.14, 0]}>
-          <sphereGeometry args={[0.032, 10, 10]} />
-          <meshBasicMaterial color="#9ae0ff" />
-        </mesh>
-      </group>
-
-      {/* Left & Right solar array wings with rigid metallic edge rails */}
-      {[-1, 1].map((side) => (
-        <group key={side} position={[side * 1.46, 0.06, 0]}>
-          <mesh position={[-side * 0.9, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
-            <cylinderGeometry args={[0.028, 0.028, 0.58, 8]} />
-            <meshStandardMaterial color="#9fb0c4" metalness={0.86} roughness={0.28} />
-          </mesh>
-          <mesh position={[-side * 0.62, 0, 0]}>
-            <boxGeometry args={[0.06, 0.06, 0.58]} />
-            <meshStandardMaterial color="#64748b" metalness={0.82} roughness={0.34} />
-          </mesh>
-          <mesh>
-            <boxGeometry args={[1.68, 0.03, 0.66]} />
-            <meshStandardMaterial map={solarTex} metalness={0.65} roughness={0.2} />
-          </mesh>
-        </group>
-      ))}
-
-      {/* Subtle telemetry strobe */}
-      <mesh position={[-0.28, 0.62, 0.2]}>
-        <sphereGeometry args={[0.038, 10, 10]} />
-        <meshBasicMaterial color="#bae6fd" />
-      </mesh>
-    </group>
-  );
-}
-
-const CYCLONE_LOCAL = uvLatLonToSphere(CYCLONE_CENTER.lat, CYCLONE_CENTER.lon, 1).normalize();
-const EARTH_ORIENT_Q = new THREE.Quaternion().setFromUnitVectors(
-  CYCLONE_LOCAL,
-  new THREE.Vector3(0.18, 0.14, 1).normalize()
-);
 
 const STORM_TRACK_COORDS = [
   [10.2, 92.6],
   [12.4, 91.0],
   [14.2, 89.6],
-  [CYCLONE_CENTER.lat, CYCLONE_CENTER.lon],
+  [CYCLONE_COORDS.lat, CYCLONE_COORDS.lon],
   [18.1, 86.8],
   [20.4, 85.4],
 ];
@@ -204,25 +115,53 @@ const RESPONSE_NODES = [
 export default function EodossSequence({ progressRef, isCompact = false, exploreMode = false }) {
   const { camera } = useThree();
   const satRef = useRef(null);
-  const cloudsInnerRef = useRef(null);
-  const cloudsOuterRef = useRef(null);
+  const cloudsRef = useRef(null);
+  const cycloneRef = useRef(null);
   const overlayGroupRef = useRef(null);
   const ringRefs = useRef([]);
   const smoothedP = useRef(0);
   const orbitT = useRef(0.35);
+  const cloudShift = useRef(0);
 
-  const earthTex = useMemo(
-    () => getEarthTextures(isCompact ? 896 : 2048, isCompact ? 448 : 1024),
-    [isCompact]
-  );
+  const [dayMap, cloudMap, nightMap] = useLoader(THREE.TextureLoader, [
+    '/textures/2k_earth_daymap.jpg',
+    '/textures/2k_earth_clouds.jpg',
+    '/textures/2k_earth_nightmap.jpg',
+  ]);
+
+  useMemo(() => {
+    [dayMap, cloudMap, nightMap].forEach((t) => {
+      t.colorSpace = THREE.SRGBColorSpace;
+      t.wrapS = THREE.RepeatWrapping;
+      t.anisotropy = 4;
+    });
+  }, [dayMap, cloudMap, nightMap]);
+
   const solarTex = useMemo(() => getSolarPanelTexture(), []);
+  const cycloneTex = useMemo(() => createCycloneDecalTexture(isCompact ? 320 : 512), [isCompact]);
+
+  const earthMat = useMemo(
+    () =>
+      new THREE.ShaderMaterial({
+        uniforms: {
+          uDayMap: { value: dayMap },
+          uCloudMap: { value: cloudMap },
+          uNightMap: { value: nightMap },
+          uSunDir: { value: SHARED_SUN_DIR.clone() },
+          uCloudShift: { value: 0 },
+        },
+        vertexShader: sharedEarthVert,
+        fragmentShader: sharedEarthFrag,
+      }),
+    [dayMap, cloudMap, nightMap]
+  );
 
   const atmoMat = useMemo(
     () =>
       new THREE.ShaderMaterial({
-        uniforms: { uSunDir: { value: SUN_DIR.clone() } },
-        vertexShader: atmoVert,
-        fragmentShader: atmoFrag,
+        uniforms: { uSunDir: { value: SHARED_SUN_DIR.clone() } },
+        vertexShader: sharedAtmoVert,
+        fragmentShader: sharedAtmoFrag,
         transparent: true,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
@@ -233,9 +172,9 @@ export default function EodossSequence({ progressRef, isCompact = false, explore
   const haloMat = useMemo(
     () =>
       new THREE.ShaderMaterial({
-        uniforms: { uSunDir: { value: SUN_DIR.clone() } },
-        vertexShader: atmoVert,
-        fragmentShader: haloFrag,
+        uniforms: { uSunDir: { value: SHARED_SUN_DIR.clone() } },
+        vertexShader: sharedAtmoVert,
+        fragmentShader: sharedHaloFrag,
         transparent: true,
         side: THREE.BackSide,
         blending: THREE.AdditiveBlending,
@@ -244,25 +183,9 @@ export default function EodossSequence({ progressRef, isCompact = false, explore
     []
   );
 
-  const cityMat = useMemo(
-    () =>
-      new THREE.ShaderMaterial({
-        uniforms: {
-          uCityMap: { value: earthTex.cityMap },
-          uSunDir: { value: SUN_DIR.clone() },
-        },
-        vertexShader: cityVert,
-        fragmentShader: cityFrag,
-        transparent: true,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      }),
-    [earthTex.cityMap]
-  );
-
   const orbitCurve = useMemo(() => {
     const pts = [];
-    const r = EARTH_RADIUS + 0.68;
+    const r = SHARED_EARTH_RADIUS + 0.68;
     for (let i = 0; i <= 96; i += 1) {
       const a = (i / 96) * Math.PI * 2;
       pts.push(new THREE.Vector3(Math.cos(a) * r, Math.sin(a) * r * 0.42, Math.sin(a) * r * 0.9));
@@ -277,14 +200,13 @@ export default function EodossSequence({ progressRef, isCompact = false, explore
   }, [orbitCurve]);
 
   const stormLineObj = useMemo(() => {
-    const pts = STORM_TRACK_COORDS.map(([lat, lon]) => uvLatLonToSphere(lat, lon, EARTH_RADIUS * 1.036));
+    const pts = STORM_TRACK_COORDS.map(([lat, lon]) => uvLatLonToSphere(lat, lon, SHARED_EARTH_RADIUS * 1.036));
     const curve = new THREE.CatmullRomCurve3(pts);
     const geo = new THREE.BufferGeometry().setFromPoints(curve.getPoints(56));
     const mat = new THREE.LineBasicMaterial({ color: '#e2b270', transparent: true, opacity: 0 });
     return new THREE.Line(geo, mat);
   }, []);
 
-  // Satellite nadir observation swath lines pointing toward cyclone center
   const swathGeo = useMemo(() => {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6 * 3), 3));
@@ -296,40 +218,31 @@ export default function EodossSequence({ progressRef, isCompact = false, explore
     return new THREE.LineSegments(swathGeo, mat);
   }, [swathGeo]);
 
+  const cyclonePose = useMemo(() => {
+    const pos = uvLatLonToSphere(CYCLONE_COORDS.lat, CYCLONE_COORDS.lon, SHARED_EARTH_RADIUS * 1.022);
+    const normal = pos.clone().normalize();
+    const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), normal);
+    return { pos, q };
+  }, []);
+
   const nodeData = useMemo(() => {
     return RESPONSE_NODES.map((n) => {
-      const pos = uvLatLonToSphere(n.lat, n.lon, EARTH_RADIUS * 1.032);
+      const pos = uvLatLonToSphere(n.lat, n.lon, SHARED_EARTH_RADIUS * 1.032);
       const normal = pos.clone().normalize();
       const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), normal);
       return { ...n, pos, q };
     });
   }, []);
 
-  const starsGeo = useMemo(() => {
-    const count = isCompact ? 160 : 300;
-    const arr = new Float32Array(count * 3);
-    for (let i = 0; i < count; i += 1) {
-      const r = 20 + ((i * 53) % 100) * 0.14;
-      const t = ((i * 137.5) % 360) * (Math.PI / 180);
-      const p = Math.acos(1 - 2 * (((i * 23 + 7) % count) / count));
-      arr[i * 3] = r * Math.sin(p) * Math.cos(t);
-      arr[i * 3 + 1] = r * Math.cos(p);
-      arr[i * 3 + 2] = r * Math.sin(p) * Math.sin(t);
-    }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(arr, 3));
-    return g;
-  }, [isCompact]);
-
   const cycloneWorld = useMemo(
-    () => uvLatLonToSphere(CYCLONE_CENTER.lat, CYCLONE_CENTER.lon, EARTH_RADIUS).applyQuaternion(EARTH_ORIENT_Q),
+    () => uvLatLonToSphere(CYCLONE_COORDS.lat, CYCLONE_COORDS.lon, SHARED_EARTH_RADIUS).applyQuaternion(EARTH_ORIENT_Q),
     []
   );
   const swathTargets = useMemo(
     () => [
-      uvLatLonToSphere(CYCLONE_CENTER.lat + 3.2, CYCLONE_CENTER.lon - 3.6, EARTH_RADIUS * 1.015).applyQuaternion(EARTH_ORIENT_Q),
-      uvLatLonToSphere(CYCLONE_CENTER.lat - 3.4, CYCLONE_CENTER.lon + 3.2, EARTH_RADIUS * 1.015).applyQuaternion(EARTH_ORIENT_Q),
-      cycloneWorld.clone().multiplyScalar(1.015),
+      uvLatLonToSphere(CYCLONE_COORDS.lat + 3.2, CYCLONE_COORDS.lon - 3.6, SHARED_EARTH_RADIUS * 1.02).applyQuaternion(EARTH_ORIENT_Q),
+      uvLatLonToSphere(CYCLONE_COORDS.lat - 3.4, CYCLONE_COORDS.lon + 3.2, SHARED_EARTH_RADIUS * 1.02).applyQuaternion(EARTH_ORIENT_Q),
+      cycloneWorld.clone().multiplyScalar(1.02),
     ],
     [cycloneWorld]
   );
@@ -340,18 +253,18 @@ export default function EodossSequence({ progressRef, isCompact = false, explore
 
   useEffect(() => {
     return () => {
+      earthMat.dispose();
       atmoMat.dispose();
       haloMat.dispose();
-      cityMat.dispose();
+      cycloneTex.dispose();
       orbitLineObj.geometry.dispose();
       orbitLineObj.material.dispose();
       stormLineObj.geometry.dispose();
       stormLineObj.material.dispose();
       swathGeo.dispose();
       swathObj.material.dispose();
-      starsGeo.dispose();
     };
-  }, [atmoMat, haloMat, cityMat, orbitLineObj, stormLineObj, swathGeo, swathObj, starsGeo]);
+  }, [earthMat, atmoMat, haloMat, cycloneTex, orbitLineObj, stormLineObj, swathGeo, swathObj]);
 
   useFrame((state, rawDelta) => {
     const delta = Math.min(rawDelta, 0.05);
@@ -360,16 +273,19 @@ export default function EodossSequence({ progressRef, isCompact = false, explore
     smoothedP.current = THREE.MathUtils.lerp(smoothedP.current, targetP, delta * 3.8);
     const p = smoothedP.current;
 
-    // Gentle cloud layer parallax & rotation
     orbitT.current += delta * 0.04;
-    if (cloudsInnerRef.current) {
-      cloudsInnerRef.current.rotation.y += delta * 0.004;
+    if (cloudsRef.current) {
+      const dr = delta * 0.0065;
+      cloudsRef.current.rotation.y += dr;
+      cloudShift.current = (cloudShift.current + dr / (Math.PI * 2)) % 1;
+      earthMat.uniforms.uCloudShift.value = cloudShift.current;
     }
-    if (cloudsOuterRef.current) {
-      cloudsOuterRef.current.rotation.y += delta * 0.0062;
+    if (cycloneRef.current) {
+      cycloneRef.current.rotation.z += delta * 0.14;
+      const stormVis = smoothRange(p, 0.16, 0.56);
+      cycloneRef.current.material.opacity = 0.25 + stormVis * 0.72;
     }
 
-    // Satellite orbital motion
     if (satRef.current) {
       const satU = (0.19 + p * 0.14 + Math.sin(orbitT.current) * 0.018) % 1;
       orbitCurve.getPointAt(satU, tmpSatPos);
@@ -377,7 +293,6 @@ export default function EodossSequence({ progressRef, isCompact = false, explore
       satRef.current.lookAt(0, 0, 0);
       satRef.current.rotateX(-Math.PI / 2);
 
-      // Update nadir observation scan lines from satellite to cyclone region
       const attr = swathGeo.attributes.position;
       for (let i = 0; i < 3; i += 1) {
         attr.setXYZ(i * 2, tmpSatPos.x, tmpSatPos.y, tmpSatPos.z);
@@ -386,11 +301,6 @@ export default function EodossSequence({ progressRef, isCompact = false, explore
       attr.needsUpdate = true;
     }
 
-    // Four-stage camera choreography:
-    // Scene A (0.00 -> 0.28): Orbit — close tracking alongside sunlit satellite
-    // Scene B (0.28 -> 0.56): Earth Approach — sweeping wide planetary view & terminator
-    // Scene C (0.56 -> 0.80): Cyclone Observation — hovering over rotating storm eye + scan lines
-    // Scene D (0.80 -> 1.00): Response Intelligence — oblique corridor & expanding coastal rings
     if (!exploreMode) {
       const tApproach = smoothRange(p, 0.12, 0.42);
       const tCyclone = smoothRange(p, 0.42, 0.68);
@@ -427,15 +337,15 @@ export default function EodossSequence({ progressRef, isCompact = false, explore
       camera.lookAt(tmpLook);
     }
 
-    // Swath lines appear softly during Cyclone Observation (Scene C)
     const swathFade =
       smoothRange(p, 0.48, 0.62) * (1 - smoothRange(p, 0.84, 0.98) * 0.45);
-    swathObj.material.opacity = swathFade * 0.26;
+    swathObj.material.opacity = swathFade * 0.28;
 
-    // Storm track & coastal coordination rings reveal during Scene D
     const respFade = smoothRange(p, 0.72, 0.9);
     stormLineObj.material.opacity = respFade * 0.92;
+    stormLineObj.visible = respFade > 0.02;
     if (overlayGroupRef.current) {
+      overlayGroupRef.current.visible = respFade > 0.02;
       overlayGroupRef.current.children.forEach((child) => {
         if (child.material && child !== stormLineObj) {
           child.material.opacity = respFade * (isCompact ? 0.68 : 0.94);
@@ -444,6 +354,7 @@ export default function EodossSequence({ progressRef, isCompact = false, explore
     }
     ringRefs.current.forEach((ring, i) => {
       if (!ring) return;
+      ring.visible = respFade > 0.02;
       const pulse = (t * 0.55 + i * 0.33) % 1;
       ring.scale.setScalar(0.65 + pulse * 1.45);
       if (ring.material) {
@@ -454,91 +365,81 @@ export default function EodossSequence({ progressRef, isCompact = false, explore
 
   return (
     <>
-      <color attach="background" args={['#05070a']} />
-      <ambientLight intensity={0.1} color="#78a6cc" />
-      <directionalLight position={[5.6, 2.2, 3.4]} intensity={3.35} color="#fff4e4" />
-      <directionalLight position={[-4.5, -1.6, -2.5]} intensity={0.18} color="#7dd3fc" />
+      <color attach="background" args={['#04060b']} />
+      <ambientLight intensity={0.08} color="#90b4d8" />
+      <directionalLight position={[5.6, 2.2, 3.4]} intensity={2.85} color="#fff6ea" />
 
-      <points geometry={starsGeo}>
-        <pointsMaterial color="#d8e9fa" size={0.048} sizeAttenuation transparent opacity={0.42} depthWrite={false} />
-      </points>
+      <DeepSpaceEnvironment isCompact={isCompact} intensity={1.08} />
 
       <group quaternion={EARTH_ORIENT_Q}>
-        {/* Earth surface */}
-        <mesh>
-          <sphereGeometry args={[EARTH_RADIUS, isCompact ? 48 : 80, isCompact ? 48 : 80]} />
-          <meshStandardMaterial
-            map={earthTex.albedoMap}
-            roughnessMap={earthTex.roughnessMap}
-            roughness={1.0}
-            metalness={0.06}
-          />
+        <mesh material={earthMat}>
+          <sphereGeometry args={[SHARED_EARTH_RADIUS, isCompact ? 48 : 80, isCompact ? 48 : 80]} />
         </mesh>
 
-        {/* Night-side golden city lights */}
-        <mesh scale={1.002} material={cityMat}>
-          <sphereGeometry args={[EARTH_RADIUS, 48, 48]} />
-        </mesh>
-
-        {/* Lower dense cloud deck + cyclone core */}
-        <mesh ref={cloudsInnerRef} scale={1.012}>
-          <sphereGeometry args={[EARTH_RADIUS, isCompact ? 44 : 64, isCompact ? 44 : 64]} />
+        <mesh ref={cloudsRef} scale={1.012}>
+          <sphereGeometry args={[SHARED_EARTH_RADIUS, isCompact ? 44 : 64, isCompact ? 44 : 64]} />
           <meshStandardMaterial
-            map={earthTex.cloudMap}
+            map={cloudMap}
+            alphaMap={cloudMap}
             transparent
-            opacity={0.86}
-            roughness={0.88}
+            opacity={0.78}
+            roughness={0.94}
+            metalness={0}
             depthWrite={false}
           />
         </mesh>
 
-        {/* Upper wispy parallax cloud layer for subtle volumetric storm depth */}
-        <mesh ref={cloudsOuterRef} scale={1.022} rotation={[0.008, -0.015, 0.004]}>
-          <sphereGeometry args={[EARTH_RADIUS, isCompact ? 40 : 56, isCompact ? 40 : 56]} />
-          <meshStandardMaterial
-            map={earthTex.cloudMap}
-            transparent
-            opacity={0.38}
-            roughness={0.92}
-            depthWrite={false}
-          />
-        </mesh>
+        {/* Localized illustrative rotating cyclone overlay over Bay of Bengal */}
+        <group position={cyclonePose.pos} quaternion={cyclonePose.q}>
+          <mesh ref={cycloneRef}>
+            <planeGeometry args={[1.05, 1.05]} />
+            <meshBasicMaterial
+              map={cycloneTex}
+              transparent
+              opacity={0.5}
+              depthWrite={false}
+            />
+          </mesh>
+        </group>
 
-        {/* Scene D overlays: trajectory + coastal coordination markers & pulse rings */}
-        <group ref={overlayGroupRef}>
+        <group ref={overlayGroupRef} visible={false}>
           <primitive object={stormLineObj} />
           {nodeData.map((node, i) => (
             <group key={node.name} position={node.pos} quaternion={node.q}>
               <mesh>
-                <sphereGeometry args={[0.025, 12, 12]} />
-                <meshBasicMaterial color="#9ae0ff" transparent opacity={0} />
+                <sphereGeometry args={[0.024, 12, 12]} />
+                <meshBasicMaterial color="#9ae0ff" transparent opacity={0} depthWrite={false} />
               </mesh>
               <mesh ref={(el) => { ringRefs.current[i] = el; }}>
                 <ringGeometry args={[0.055, 0.072, 28]} />
-                <meshBasicMaterial color="#7dd3fc" transparent opacity={0} side={THREE.DoubleSide} />
+                <meshBasicMaterial
+                  color="#7dd3fc"
+                  transparent
+                  opacity={0}
+                  depthWrite={false}
+                  side={THREE.DoubleSide}
+                />
               </mesh>
             </group>
           ))}
         </group>
       </group>
 
-      {/* Atmospheric Fresnel limb scatter + warm dusk edge + soft Rayleigh halo */}
-      <mesh scale={1.034}>
-        <sphereGeometry args={[EARTH_RADIUS, 48, 48]} />
+      <mesh scale={1.032}>
+        <sphereGeometry args={[SHARED_EARTH_RADIUS, 48, 48]} />
         <primitive object={atmoMat} attach="material" />
       </mesh>
-      <mesh scale={1.15}>
-        <sphereGeometry args={[EARTH_RADIUS, 40, 40]} />
+      <mesh scale={1.14}>
+        <sphereGeometry args={[SHARED_EARTH_RADIUS, 40, 40]} />
         <primitive object={haloMat} attach="material" />
       </mesh>
 
-      {/* Orbit arc, nadir observation swath & detailed satellite */}
       <primitive object={orbitLineObj} />
       <primitive object={swathObj} />
-      <ObservationSatellite satRef={satRef} solarTex={solarTex} />
+      <SharedObservationSatellite satRef={satRef} solarTex={solarTex} />
 
       <ExploreControls active={exploreMode} target={[0, 0, 0]} />
-      <CinematicPostFX enabled={!isCompact} bloomStrength={0.22} bloomRadius={0.44} bloomThreshold={0.76} />
+      <CinematicPostFX enabled={!isCompact} bloomStrength={0.2} bloomRadius={0.42} bloomThreshold={0.8} />
     </>
   );
 }

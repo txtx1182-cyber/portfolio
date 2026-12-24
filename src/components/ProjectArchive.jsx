@@ -24,17 +24,24 @@ export default function ProjectArchive() {
 
               <div>
                 <p className="ledger-summary">{item.summary}</p>
-                {item.repoUrl && (
-                  <a
-                    href={item.repoUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="action-secondary"
-                    style={{ marginTop: 10 }}
-                  >
-                    <span>Repository</span>
+                {item.sectionHref ? (
+                  <a href={item.sectionHref} className="action-secondary" style={{ marginTop: 10 }}>
+                    <span>View sequence</span>
                     <ArrowUpRight size={13} aria-hidden="true" />
                   </a>
+                ) : (
+                  item.repoUrl && (
+                    <a
+                      href={item.repoUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="action-secondary"
+                      style={{ marginTop: 10 }}
+                    >
+                      <span>Repository</span>
+                      <ArrowUpRight size={13} aria-hidden="true" />
+                    </a>
+                  )
                 )}
               </div>
 

@@ -19,7 +19,7 @@ export default function SequenceFallback({ type }) {
     );
   }
 
-  if (type === 'eodoss') {
+  if (type === 'eodoss' || type === 'liss-sar') {
     return (
       <div className="sequence-canvas-layer" aria-hidden="true">
         <svg viewBox="0 0 1200 720" width="100%" height="100%" preserveAspectRatio="xMidYMid slice">

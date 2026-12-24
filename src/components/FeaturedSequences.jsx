@@ -3,9 +3,11 @@ import { ArrowUpRight } from 'lucide-react';
 import { FEATURED_SEQUENCES } from '../data/portfolioData';
 import SequenceStage from './sequences/SequenceStage';
 import KeplerFluxOverlay from './sequences/KeplerFluxOverlay';
+import OpticalSarCompare from './OpticalSarCompare';
 
 // Lazy-load heavy 3D sequence chunks so homepage only loads the Hero Mars globe initially
 const EodossSequence = lazy(() => import('./sequences/EodossSequence'));
+const LissSarSequence = lazy(() => import('./sequences/LissSarSequence'));
 const MartianSequence = lazy(() => import('./sequences/MartianSequence'));
 const KeplerSequence = lazy(() => import('./sequences/KeplerSequence'));
 
@@ -13,6 +15,8 @@ function renderSequenceScene(type, props) {
   switch (type) {
     case 'eodoss':
       return <EodossSequence {...props} />;
+    case 'liss-sar':
+      return <LissSarSequence {...props} />;
     case 'martian':
       return <MartianSequence {...props} />;
     case 'kepler':
@@ -29,7 +33,7 @@ export default function FeaturedSequences() {
         <div className="container">
           <div className="section-label">01 · Interactive Sequences</div>
           <h2 id="sequences-heading" className="section-heading">
-            Three engineering narratives, told from orbit to interface.
+            Four engineering narratives, told from orbit to interface.
           </h2>
           <p className="section-lead">
             Scroll through each interactive 3D chapter or use the chapter tabs to jump straight to
@@ -79,15 +83,22 @@ export default function FeaturedSequences() {
                         <ArrowUpRight size={14} aria-hidden="true" />
                       </a>
                     )}
-                    <a
-                      href={caseStudy.repoUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="action-secondary"
-                    >
-                      <span>Repository</span>
-                      <ArrowUpRight size={14} aria-hidden="true" />
-                    </a>
+                    {caseStudy.repoUrl && (
+                      <a
+                        href={caseStudy.repoUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="action-secondary"
+                      >
+                        <span>Repository</span>
+                        <ArrowUpRight size={14} aria-hidden="true" />
+                      </a>
+                    )}
+                    {caseStudy.nextEarthLink && (
+                      <a href={caseStudy.nextEarthLink.href} className="action-secondary">
+                        <span>{caseStudy.nextEarthLink.label}</span>
+                      </a>
+                    )}
                   </div>
                 </div>
 
@@ -109,6 +120,12 @@ export default function FeaturedSequences() {
                   <p className="case-note">{caseStudy.note}</p>
                 </div>
               </div>
+
+              {caseStudy.showOpticalSarCompare && (
+                <div className="container" style={{ marginTop: 48 }}>
+                  <OpticalSarCompare />
+                </div>
+              )}
             </article>
           </div>
         );
